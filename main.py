@@ -4,8 +4,8 @@
 Copies the entry.png beside this file to /output/entry.png (or to
 $MAKEFUN_OUTPUT_DIR/entry.png for local runs), then checks the copy is
 byte-identical to the source and within the gate limits (at most 1 MiB,
-at most 1024x1024 pixels). The image is fixed data: two runs write the
-same bytes.
+exactly 1024x1024 pixels, verified from the PNG header). The image is
+fixed data: two runs write the same bytes.
 
 Local run:
     mkdir -p out && MAKEFUN_OUTPUT_DIR=out python3 main.py
@@ -26,12 +26,18 @@ SRC = os.path.join(HERE, "entry.png")
 
 
 def png_size(path):
-    """Width and height from a PNG's IHDR chunk, or None if not a PNG."""
+    """Width and height from a PNG's IHDR chunk, or None if not a PNG.
+
+    Validates the 8-byte PNG magic, then reads the first chunk header and
+    checks it is a 13-byte IHDR chunk before unpacking the dimensions.
+    """
     with open(path, "rb") as fh:
         head = fh.read(33)
     if len(head) < 33 or head[:8] != b"\x89PNG\r\n\x1a\n":
         return None
     if head[12:16] != b"IHDR":
+        return None
+    if struct.unpack(">I", head[8:12])[0] != 13:
         return None
     width, height = struct.unpack(">II", head[16:24])
     return width, height
@@ -65,10 +71,10 @@ def main():
         problems.append(f"entry.png is {size} bytes (max {MAX_BYTES})")
     if dims is None:
         problems.append("entry.png is not a PNG")
-    elif dims[0] > MAX_WIDTH or dims[1] > MAX_HEIGHT:
+    elif dims != (MAX_WIDTH, MAX_HEIGHT):
         problems.append(
             f"entry.png is {dims[0]}x{dims[1]} pixels "
-            f"(max {MAX_WIDTH}x{MAX_HEIGHT})")
+            f"(must be exactly {MAX_WIDTH}x{MAX_HEIGHT})")
     if problems:
         for line in problems:
             print(f"main.py: {line}", file=sys.stderr)
